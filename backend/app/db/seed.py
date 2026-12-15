@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import hash_password
+from app.auth import hash_password, verify_password
 from app.config import Settings, get_settings
 from app.db.models import (
     Approval,
@@ -90,8 +90,8 @@ def seed_demo_data(
     for rev_data in fixture["reviewers"]:
         email_norm = normalize_email_address(rev_data["email"])
         existing_rev = session.scalar(select(Reviewer).where(Reviewer.email == email_norm))
+        raw_password, was_generated = _resolve_demo_password(rev_data["role"])
         if existing_rev is None:
-            raw_password, was_generated = _resolve_demo_password(rev_data["role"])
             if was_generated:
                 generated_passwords[email_norm] = raw_password
             existing_rev = Reviewer(
@@ -103,6 +103,13 @@ def seed_demo_data(
             session.add(existing_rev)
             session.flush()
             counts["reviewers"] += 1
+        elif not was_generated and (
+            not existing_rev.password_hash
+            or not verify_password(existing_rev.password_hash, raw_password)
+        ):
+            # Sync explicit DEMO_*_PASSWORD updates into existing demo accounts on re-seed.
+            existing_rev.password_hash = hash_password(raw_password)
+            existing_rev.active = True
         reviewers_by_email[email_norm] = existing_rev
 
     for scenario in fixture["scenarios"]:

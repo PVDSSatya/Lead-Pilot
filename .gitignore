@@ -4,6 +4,8 @@ infra/.env
 *.env.local
 *.pem
 *.key
+*.crt
+infra/certs/
 secrets/
 
 # Python
@@ -50,5 +52,7 @@ Thumbs.db
 # Local backups and runtime data
 backups/
 *.dump
+*.dump.enc
+*.dump.enc.sha256
 *.sql.gz
 !docs/schema.sql

@@ -73,5 +73,28 @@ def test_readyz_against_live_postgres() -> None:
     }
 
 
+def test_seed_demo_data_syncs_explicit_env_passwords(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = get_settings()
+    monkeypatch.setenv("DEMO_ADMIN_PASSWORD", "initial-demo-admin-pass-1")
+    monkeypatch.setenv("DEMO_REVIEWER_PASSWORD", "initial-demo-rev-pass-1")
+    seed_demo_data(db_session, settings)
+    db_session.flush()
+
+    monkeypatch.setenv("DEMO_ADMIN_PASSWORD", "rotated-demo-admin-pass-2")
+    monkeypatch.setenv("DEMO_REVIEWER_PASSWORD", "rotated-demo-rev-pass-2")
+    second = seed_demo_data(db_session, settings)
+    db_session.flush()
+
+    assert second.reviewers_created == 0
+    adm = db_session.scalar(select(Reviewer).where(Reviewer.email == "admin@example.com"))
+    rev = db_session.scalar(select(Reviewer).where(Reviewer.email == "reviewer@example.com"))
+    assert adm is not None and adm.password_hash is not None
+    assert rev is not None and rev.password_hash is not None
+    assert verify_password(adm.password_hash, "rotated-demo-admin-pass-2") is True
+    assert verify_password(rev.password_hash, "rotated-demo-rev-pass-2") is True
+
+
 def session_count(db_session: Session, model: type[object]) -> int:
     return int(db_session.scalar(select(func.count()).select_from(model)) or 0)
