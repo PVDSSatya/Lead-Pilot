@@ -1,0 +1,64 @@
+{
+  "version": "ICP-001",
+  "name": "Small B2B Agency / SaaS Inbound Services",
+  "target_services": [
+    "website_development",
+    "ai_automation",
+    "integration_services"
+  ],
+  "minimum_budget_amount": 1000,
+  "minimum_budget_currency": "USD",
+  "scoring": {
+    "service_fit": {
+      "direct": 30,
+      "adjacent": 15,
+      "out_of_scope": 0,
+      "unknown": 0
+    },
+    "buying_intent": {
+      "explicit": 25,
+      "exploratory": 12,
+      "other": 0,
+      "unknown": 0
+    },
+    "budget_fit": {
+      "meets": 20,
+      "negotiable": 10,
+      "incompatible": 0,
+      "unknown": 0
+    },
+    "timeline_band": {
+      "within_30": 15,
+      "within_90": 8,
+      "later": 0,
+      "unknown": 0
+    },
+    "decision_role": {
+      "decision_maker": 10,
+      "influencer": 5,
+      "unknown": 0
+    }
+  },
+  "tiers": {
+    "hot_min": 75,
+    "warm_min": 45,
+    "cold_min": 0
+  },
+  "approval_ttl_hours": 48,
+  "hubspot_allowed_properties": [
+    "email",
+    "firstname",
+    "lastname",
+    "company",
+    "leadpilot_score",
+    "leadpilot_tier",
+    "leadpilot_source"
+  ],
+  "policy": {
+    "score_only_business_attributes": true,
+    "exclude_protected_characteristics": true,
+    "allow_free_email_domains": true,
+    "require_human_review_all_tiers": true,
+    "no_currency_guessing": true
+  }
+}

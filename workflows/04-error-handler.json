@@ -1,0 +1,94 @@
+{
+  "id": "leadpilot-wf-04-error-handler",
+  "name": "WF-04 - Centralized Error Handler",
+  "active": false,
+  "nodes": [
+    {
+      "id": "a1b2c3d4-0004-4000-8000-000000000001",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a1b2c3d4-0004-4000-8000-000000000002",
+      "name": "Redact Error Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify({ workflow_id: String($json.workflow?.id || 'unknown').slice(0, 128), execution_id: $json.execution?.id ? String($json.execution.id).slice(0, 128) : null, error_category: String($json.execution?.error?.name || 'workflow_execution_error').slice(0, 128), timestamp: $now.toISO() }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b2c3d4-0004-4000-8000-000000000003",
+      "name": "Send Workflow Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/internal/alerts/workflow-error",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "leadpilot-n8n-service-token",
+          "name": "LeadPilot Internal Service Token"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Redact Error Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redact Error Payload": {
+      "main": [
+        [
+          {
+            "node": "Send Workflow Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "tags": []
+}

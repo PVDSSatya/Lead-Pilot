@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% block title %}Lead {{ detail.inquiry.source_event_id }} - LeadPilot AI{% endblock %}
+{% block content %}
+<p><a href="/review">&larr; Back to queue</a></p>
+
+<h1>Inquiry {{ detail.inquiry.source_event_id }}</h1>
+<p class="muted">
+  Inquiry ID: <code>{{ detail.inquiry.id }}</code> &middot;
+  Status: <span class="badge">{{ detail.inquiry.status }}</span> &middot;
+  Revision: <strong>{{ detail.inquiry.revision }}</strong>
+</p>
+
+{% if notice %}
+<div class="alert alert-ok" role="status">{{ notice }}</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-error" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if detail.contact.suppressed %}
+<div class="alert alert-error" role="alert">
+  <strong>Contact suppressed:</strong> Outbound follow-up email is blocked.
+</div>
+{% elif detail.contact.communication_permission != "allowed" %}
+<div class="alert alert-warn" role="status">
+  <strong>Communication permission is {{ detail.contact.communication_permission }}:</strong>
+  Email send option is disabled until explicit opt-in permission is recorded.
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <section class="card" aria-labelledby="source-heading">
+    <h2 id="source-heading">Original Submission</h2>
+    <p><strong>Name:</strong> {{ detail.contact.display_name or "—" }}</p>
+    <p><strong>Email:</strong> {{ detail.contact.email_normalized or "[erased]" }}</p>
+    <p><strong>Company:</strong> {{ detail.contact.company or "—" }}</p>
+    <p><strong>Source:</strong> {{ detail.inquiry.source }} &middot; <strong>Privacy Notice:</strong> {{ detail.inquiry.privacy_notice_version or "—" }}</p>
+    <p>
+      <strong>Budget:</strong>
+      {% if detail.inquiry.raw_payload and detail.inquiry.raw_payload.get("budget_amount") is not none %}
+        {{ detail.inquiry.raw_payload.get("budget_amount") }} {{ detail.inquiry.raw_payload.get("budget_currency") or "" }}
+      {% else %}
+        Unknown
+      {% endif %}
+      &middot;
+      <strong>Timeline:</strong>
+      {% if detail.inquiry.raw_payload and detail.inquiry.raw_payload.get("timeline_days") is not none %}
+        {{ detail.inquiry.raw_payload.get("timeline_days") }} days
+      {% else %}
+        Unknown
+      {% endif %}
+    </p>
+    <p><strong>Message:</strong></p>
+    <div class="pre-wrap">{{ detail.inquiry.raw_payload.get("message", "") if detail.inquiry.raw_payload else "" }}</div>
+  </section>
+
+  <section class="card" aria-labelledby="score-heading">
+    <h2 id="score-heading">Qualification Assessment (Rev {{ detail.inquiry.revision }})</h2>
+    {% set a = detail.current_assessment %}
+    {% if a %}
+      <p>
+        <strong>Score:</strong>
+        {% if a.tier == "hot" %}
+          <span class="badge badge-hot">HOT ({{ a.score }}/100)</span>
+        {% elif a.tier == "warm" %}
+          <span class="badge badge-warm">WARM ({{ a.score }}/100)</span>
+        {% elif a.tier == "cold" %}
+          <span class="badge badge-cold">COLD ({{ a.score }}/100)</span>
+        {% else %}
+          <span class="badge">UNSCORED (Manual Review Required)</span>
+        {% endif %}
+      </p>
+      <p class="muted">
+        Rubric: {{ a.rubric_version }} &middot; Model: {{ a.model_id or "—" }}
+        {% if detail.edited_by_email %}&middot; Edited by: {{ detail.edited_by_email }}{% endif %}
+      </p>
+      <h3>Factor Breakdown</h3>
+      <ul>
+        {% set facts = a.facts or {} %}
+        {% set parts = a.score_parts or {} %}
+        <li>Service fit: <strong>{{ facts.get("service_fit", "unknown") }}</strong> ({{ parts.get("service_fit", 0) }} pts)</li>
+        <li>Buying intent: <strong>{{ facts.get("buying_intent", "unknown") }}</strong> ({{ parts.get("buying_intent", 0) }} pts)</li>
+        <li>Budget fit: <strong>{{ facts.get("budget_fit", "unknown") }}</strong> ({{ parts.get("budget_fit", 0) }} pts)</li>
+        <li>Timeline band: <strong>{{ facts.get("timeline_band", "unknown") }}</strong> ({{ parts.get("timeline_band", 0) }} pts)</li>
+        <li>Decision role: <strong>{{ facts.get("decision_role", "unknown") }}</strong> ({{ parts.get("decision_role", 0) }} pts)</li>
+      </ul>
+      <h3>Evidence Citations</h3>
+      <ul>
+        {% for ev in (a.evidence or []) %}
+        <li><code>{{ ev.fact }}</code> ({{ ev.field }}): &ldquo;{{ ev.excerpt }}&rdquo;</li>
+        {% else %}
+        <li class="muted">No verified evidence citations recorded.</li>
+        {% endfor %}
+      </ul>
+      <h3>Flags</h3>
+      <p>
+        {% for f in (a.flags or []) %}<span class="badge">{{ f }}</span> {% else %}<span class="muted">None</span>{% endfor %}
+      </p>
+    {% else %}
+      <p class="muted">No assessment recorded for this inquiry yet.</p>
+    {% endif %}
+
+    <h3>CRM Context</h3>
+    <div class="alert alert-warn" role="status">{{ detail.crm_lookup_summary.message }}</div>
+  </section>
+</div>
+
+{% set can_edit = detail.inquiry.status in ("pending_review", "needs_review") and not detail.current_approval %}
+{% set a = detail.current_assessment %}
+{% set facts = (a.facts if a and a.facts else {}) %}
+{% set proposed = (a.proposed_payload if a and a.proposed_payload else {}) %}
+{% set crm_p = proposed.get("crm", {}) %}
+{% set email_p = proposed.get("email") %}
+
+{% if can_edit %}
+<section class="card" aria-labelledby="edit-heading">
+  <h2 id="edit-heading">Edit Proposal / Manual Fallback (Creates Revision {{ detail.inquiry.revision + 1 }})</h2>
+  <form method="post" action="/review/{{ detail.inquiry.id }}/proposal">
+    <input type="hidden" name="csrf_token" value="{{ reviewer.csrf_token }}">
+    <input type="hidden" name="expected_revision" value="{{ detail.inquiry.revision }}">
+    <div class="grid-2">
+      <div>
+        <div class="form-group">
+          <label for="fact-service">Service fit</label>
+          <select id="fact-service" name="service_fit">
+            {% for opt in ("direct", "adjacent", "out_of_scope", "unknown") %}
+            <option value="{{ opt }}" {% if facts.get("service_fit", "unknown") == opt %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="fact-intent">Buying intent</label>
+          <select id="fact-intent" name="buying_intent">
+            {% for opt in ("explicit", "exploratory", "other", "unknown") %}
+            <option value="{{ opt }}" {% if facts.get("buying_intent", "unknown") == opt %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="fact-budget">Budget fit</label>
+          <select id="fact-budget" name="budget_fit">
+            {% for opt in ("meets", "negotiable", "incompatible", "unknown") %}
+            <option value="{{ opt }}" {% if facts.get("budget_fit", "unknown") == opt %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="fact-timeline">Timeline band</label>
+          <select id="fact-timeline" name="timeline_band">
+            {% for opt in ("within_30", "within_90", "later", "unknown") %}
+            <option value="{{ opt }}" {% if facts.get("timeline_band", "unknown") == opt %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="fact-role">Decision role</label>
+          <select id="fact-role" name="decision_role">
+            {% for opt in ("decision_maker", "influencer", "unknown") %}
+            <option value="{{ opt }}" {% if facts.get("decision_role", "unknown") == opt %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="reviewer-note">Reviewer evidence note (required when manually verifying non-unknown facts)</label>
+          <input id="reviewer-note" name="reviewer_note" type="text" maxlength="300" placeholder="e.g. Verified scope and budget directly from inquiry details">
+        </div>
+      </div>
+
+      <div>
+        <div class="form-group">
+          <label for="crm-firstname">CRM First name (optional)</label>
+          <input id="crm-firstname" name="crm_firstname" type="text" maxlength="160" value="{{ crm_p.get('firstname', '') }}">
+        </div>
+        <div class="form-group">
+          <label for="crm-lastname">CRM Last name (optional)</label>
+          <input id="crm-lastname" name="crm_lastname" type="text" maxlength="160" value="{{ crm_p.get('lastname', '') }}">
+        </div>
+        <div class="form-group">
+          <label for="crm-company">CRM Company</label>
+          <input id="crm-company" name="crm_company" type="text" maxlength="160" value="{{ crm_p.get('company', detail.contact.company or '') }}">
+        </div>
+        <div class="form-group">
+          <label for="draft-subject">Reply subject (plain text)</label>
+          <input id="draft-subject" name="draft_subject" type="text" maxlength="120" value="{{ email_p.get('subject', 'Re: Your inquiry') if email_p else 'Re: Your inquiry' }}">
+        </div>
+        <div class="form-group">
+          <label for="draft-body">Reply body (plain text)</label>
+          <textarea id="draft-body" name="draft_body" rows="5" maxlength="2000">{{ email_p.get('body', '') if email_p else '' }}</textarea>
+        </div>
+        <div class="form-group">
+          <label for="edit-reason">Edit reason</label>
+          <input id="edit-reason" name="edit_reason" type="text" maxlength="500" required placeholder="Reason for manual edit or correction">
+        </div>
+      </div>
+    </div>
+    <button class="btn btn-secondary" type="submit">Save proposal revision</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="card" aria-labelledby="decision-heading">
+  <h2 id="decision-heading">Human Decision</h2>
+  {% if detail.current_approval %}
+    {% set ap = detail.current_approval %}
+    <div class="alert alert-ok" role="status">
+      <strong>Decision recorded:</strong> {{ ap.decision | upper }} on revision {{ ap.revision }}
+      (CRM: {{ ap.approve_crm }}, Email: {{ ap.approve_email }}) &middot;
+      Expires: {{ ap.expires_at.strftime("%Y-%m-%d %H:%M UTC") }}
+      <br>Reason: {{ ap.reason }}
+      {% if ap.snapshot_hash %}<br>Snapshot SHA-256: <code>{{ ap.snapshot_hash }}</code>{% endif %}
+    </div>
+  {% elif can_edit %}
+    {% set email_eligible = (
+      detail.contact.communication_permission == "allowed"
+      and not detail.contact.suppressed
+      and email_p is not none
+      and detail.inquiry.status == "pending_review"
+    ) %}
+    <h3>Exact Email Preview</h3>
+    {% if email_p %}
+      <p><strong>To:</strong> {{ email_p.get("to", detail.contact.email_normalized) }}<br>
+      <strong>Subject:</strong> {{ email_p.get("subject", "") }}</p>
+      <div class="pre-wrap">{{ email_p.get("body", "") }}</div>
+    {% else %}
+      <p class="muted">No email draft attached to this proposal.</p>
+    {% endif %}
+
+    <form method="post" action="/review/{{ detail.inquiry.id }}/decision">
+      <input type="hidden" name="csrf_token" value="{{ reviewer.csrf_token }}">
+      <input type="hidden" name="expected_revision" value="{{ detail.inquiry.revision }}">
+
+      {% if detail.inquiry.status == "pending_review" %}
+      <div class="form-group">
+        <label class="checkbox-label">
+          <input type="checkbox" name="approve_crm" value="true">
+          <span>Approve CRM contact upsert (required for approval)</span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label class="checkbox-label">
+          <input type="checkbox" name="approve_email" value="true" {% if not email_eligible %}disabled{% endif %}>
+          <span>
+            Approve sending exact plain-text reply above
+            {% if not email_eligible %}
+              <span class="muted">(disabled: permission={{ detail.contact.communication_permission }}, suppressed={{ detail.contact.suppressed }})</span>
+            {% endif %}
+          </span>
+        </label>
+      </div>
+      {% else %}
+      <p class="alert alert-warn" role="status">
+        This inquiry is in <code>needs_review</code>. Save verified facts/proposal above before approving, or reject below.
+      </p>
+      {% endif %}
+
+      <div class="form-group">
+        <label for="decision-reason">Decision reason (required)</label>
+        <input id="decision-reason" name="reason" type="text" maxlength="500" required placeholder="e.g. Verified scope and approved draft">
+      </div>
+      <div class="button-row">
+        {% if detail.inquiry.status == "pending_review" %}
+        <button class="btn btn-primary" type="submit" name="decision" value="approve">Approve</button>
+        {% endif %}
+        <button class="btn btn-danger" type="submit" name="decision" value="reject">Reject (no external actions)</button>
+      </div>
+    </form>
+  {% else %}
+    <p class="muted">Inquiry is in status <code>{{ detail.inquiry.status }}</code>; no further review decision available.</p>
+  {% endif %}
+</section>
+
+<div class="grid-2">
+  <section class="card" aria-labelledby="jobs-heading">
+    <h2 id="jobs-heading">Jobs</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Kind</th>
+            <th scope="col">Rev</th>
+            <th scope="col">Status</th>
+            <th scope="col">Attempts</th>
+            <th scope="col">Outcome</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for j in detail.jobs %}
+          <tr>
+            <td>{{ j.kind }}</td>
+            <td>{{ j.revision }}</td>
+            <td><span class="badge">{{ j.status }}</span></td>
+            <td>{{ j.attempts }}/{{ j.max_attempts }}</td>
+            <td>{{ j.outcome or j.last_error_code or "—" }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="muted">No jobs created.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="audit-heading">
+    <h2 id="audit-heading">Audit Timeline</h2>
+    <ul>
+      {% for ev in detail.audit_events %}
+      <li>
+        <strong>{{ ev.event_type }}</strong> ({{ ev.actor_type }}) &middot;
+        <span class="muted">{{ ev.created_at.strftime("%Y-%m-%d %H:%M:%S UTC") }}</span>
+      </li>
+      {% else %}
+      <li class="muted">No audit events recorded.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

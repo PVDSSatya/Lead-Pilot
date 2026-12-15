@@ -1,0 +1,58 @@
+# Production / staging Compose overlay for TLS termination and internal service isolation.
+# Usage:
+#   docker compose -f infra/compose.yaml -f infra/compose.prod.yaml up -d --wait
+
+services:
+  api:
+    build:
+      target: runtime
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--proxy-headers",
+        "--forwarded-allow-ips=172.16.0.0/12,10.0.0.0/8,127.0.0.1"
+      ]
+    ports: !reset []
+    expose:
+      - "8000"
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+
+  n8n:
+    environment:
+      N8N_PROTOCOL: https
+      N8N_SECURE_COOKIE: "true"
+      N8N_WEBHOOK_URL: ${APP_BASE_URL:?APP_BASE_URL required in prod}/
+    ports: !reset []
+    expose:
+      - "5678"
+
+  mailpit:
+    profiles: ["dev-only"]
+
+  gateway:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/leadpilot.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      n8n:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --no-check-certificate https://127.0.0.1/readyz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s

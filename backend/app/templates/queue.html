@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Review Queue - LeadPilot AI{% endblock %}
+{% block content %}
+<h1>Inbound Lead Review Queue</h1>
+
+<section class="card" aria-label="Queue filters">
+  <form class="filters-bar" method="get" action="/review">
+    <div class="form-group">
+      <label for="filter-status">Status</label>
+      <select id="filter-status" name="status">
+        <option value="">All statuses</option>
+        {% for s in statuses %}
+        <option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="filter-tier">Tier</label>
+      <select id="filter-tier" name="tier">
+        <option value="">All tiers</option>
+        {% for t in ("hot", "warm", "cold") %}
+        <option value="{{ t }}" {% if selected_tier == t %}selected{% endif %}>{{ t | upper }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="filter-source">Source</label>
+      <input id="filter-source" name="source" type="text" value="{{ selected_source | default('') }}" placeholder="e.g. website">
+    </div>
+    <div class="form-group">
+      <label for="filter-sort">Sort</label>
+      <select id="filter-sort" name="sort">
+        <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>Newest first</option>
+        <option value="oldest" {% if selected_sort == "oldest" %}selected{% endif %}>Oldest first</option>
+        <option value="tier" {% if selected_sort == "tier" %}selected{% endif %}>Highest tier / score</option>
+      </select>
+    </div>
+    <div>
+      <button class="btn btn-primary" type="submit">Apply filters</button>
+    </div>
+  </form>
+</section>
+
+<p class="muted" aria-live="polite">Showing {{ items | length }} of {{ total }} inquiries.</p>
+
+<div class="card table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Inquiry</th>
+        <th scope="col">Source</th>
+        <th scope="col">Company / Contact</th>
+        <th scope="col">Tier &amp; Score</th>
+        <th scope="col">Status</th>
+        <th scope="col">Flags</th>
+        <th scope="col">Received (UTC)</th>
+        <th scope="col">Reviewer</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr>
+        <td>
+          <a href="/review/{{ item.inquiry_id }}">{{ item.source_event_id }}</a>
+          <div class="muted">{{ item.inquiry_id }}</div>
+        </td>
+        <td>{{ item.source }}</td>
+        <td>
+          <div>{{ item.company or "—" }}</div>
+          <div class="muted">{{ item.contact_email or "[erased]" }}</div>
+        </td>
+        <td>
+          {% if item.tier == "hot" %}
+            <span class="badge badge-hot">HOT ({{ item.score }})</span>
+          {% elif item.tier == "warm" %}
+            <span class="badge badge-warm">WARM ({{ item.score }})</span>
+          {% elif item.tier == "cold" %}
+            <span class="badge badge-cold">COLD ({{ item.score }})</span>
+          {% else %}
+            <span class="badge">UNSCORED</span>
+          {% endif %}
+        </td>
+        <td><span class="badge">{{ item.status }}</span> (rev {{ item.revision }})</td>
+        <td>
+          {% if item.flags %}
+            {% for f in item.flags %}<span class="badge">{{ f }}</span> {% endfor %}
+          {% else %}
+            —
+          {% endif %}
+        </td>
+        <td>{{ item.received_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        <td>{{ item.edited_by_email or "—" }}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="8">No inquiries match the selected filters.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

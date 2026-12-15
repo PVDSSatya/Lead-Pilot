@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Settings & Policy - LeadPilot AI{% endblock %}
+{% block content %}
+<h1>Runtime Policy &amp; Settings</h1>
+<p class="muted">Secrets and provider tokens are never exposed in UI responses or templates.</p>
+
+{% if notice %}
+<div class="alert alert-ok" role="status">{{ notice }}</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-error" role="alert">{{ error }}</div>
+{% endif %}
+
+<div class="grid-2">
+  <section class="card" aria-labelledby="policy-heading">
+    <h2 id="policy-heading">Safety Gates &amp; Providers</h2>
+    <ul>
+      <li>Environment: <strong>{{ summary.app_env }}</strong> &middot; Base URL: <code>{{ summary.app_base_url }}</code></li>
+      <li>External actions paused (kill switch): <span class="badge {% if summary.external_actions_paused %}badge-danger{% else %}badge-ok{% endif %}">{{ summary.external_actions_paused }}</span></li>
+      <li>CRM dry-run: <strong>{{ summary.crm_dry_run }}</strong></li>
+      <li>Email dry-run: <strong>{{ summary.email_dry_run }}</strong> &middot; Provider: <strong>{{ summary.email_provider }}</strong> &middot; Sender: <code>{{ email_from }}</code></li>
+      <li>LLM dry-run: <strong>{{ summary.llm_dry_run }}</strong> &middot; Provider: <strong>{{ summary.llm_provider }}</strong> ({{ summary.llm_model }})</li>
+      <li>Approval TTL: <strong>{{ summary.approval_ttl_hours }} h</strong> &middot; Lease: <strong>{{ summary.job_lease_seconds }} s</strong> &middot; Max attempts: <strong>{{ summary.job_max_attempts }}</strong></li>
+      <li>Retention &mdash; Raw data: <strong>{{ summary.raw_data_retention_days }} days</strong> &middot; Audit: <strong>{{ summary.audit_retention_days }} days</strong></li>
+    </ul>
+    {% if reviewer.role == "admin" %}
+    <form method="post" action="/settings/retention">
+      <input type="hidden" name="csrf_token" value="{{ reviewer.csrf_token }}">
+      <button class="btn btn-primary" type="submit">Run Retention Sweep Now</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="icp-heading">
+    <h2 id="icp-heading">Active Scoring Rubric &amp; CRM Allowlist</h2>
+    <ul>
+      <li>ICP version: <strong>{{ icp.version }}</strong></li>
+      <li>Minimum budget: <strong>{{ icp.minimum_budget_amount }} {{ icp.minimum_budget_currency }}</strong></li>
+      <li>Tier thresholds: Hot &ge; <strong>{{ icp.tiers.hot_min }}</strong>, Warm &ge; <strong>{{ icp.tiers.warm_min }}</strong></li>
+    </ul>
+    <h3>HubSpot Contact Property Allowlist</h3>
+    <p>
+      {% for prop in crm_allowlist %}<code>{{ prop }}</code> {% endfor %}
+    </p>
+  </section>
+</div>
+{% endblock %}

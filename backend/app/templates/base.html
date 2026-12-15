@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}LeadPilot AI{% endblock %}</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <div class="container">
+      <div class="header-left">
+        <a class="brand" href="/review">LeadPilot AI</a>
+        <span class="badge">Human-Supervised Review</span>
+        {% if dry_run %}
+          {% if dry_run.crm or dry_run.email or dry_run.llm %}
+            <span class="badge">Dry-Run Mode</span>
+          {% endif %}
+        {% endif %}
+      </div>
+      {% if reviewer %}
+      <nav class="header-right" aria-label="Reviewer navigation">
+        <a class="btn btn-secondary" href="/review">Queue</a>
+        <a class="btn btn-secondary" href="/reports">Reports</a>
+        <a class="btn btn-secondary" href="/jobs">Jobs</a>
+        <a class="btn btn-secondary" href="/settings">Settings</a>
+        <span class="muted">{{ reviewer.email }} ({{ reviewer.role }})</span>
+        <form class="inline-form" method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{ reviewer.csrf_token }}">
+          <button class="btn btn-secondary" type="submit">Sign out</button>
+        </form>
+      </nav>
+      {% endif %}
+    </div>
+  </header>
+  <main class="container" id="main-content" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

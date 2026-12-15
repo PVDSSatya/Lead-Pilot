@@ -1,0 +1,107 @@
+name: LeadPilot AI CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  backend-checks:
+    name: Lint, Type Check, Security, Migrations & Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16.16-alpine
+        env:
+          POSTGRES_DB: leadpilot_ci
+          POSTGRES_USER: leadpilot_ci
+          POSTGRES_PASSWORD: ci_ephemeral_pg_password_9911
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U leadpilot_ci -d leadpilot_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      APP_ENV: test
+      APP_BASE_URL: http://localhost:8000
+      DATABASE_URL: postgresql+psycopg://leadpilot_ci:ci_ephemeral_pg_password_9911@127.0.0.1:5432/leadpilot_ci
+      N8N_SERVICE_TOKEN: ci_n8n_service_token_0123456789abcdef012345
+      SESSION_SECRET: ci_session_secret_token_0123456789abcdef0123
+      INTAKE_SOURCE_TOKEN: ci_intake_source_token_0123456789abcdef01
+      CRM_DRY_RUN: "true"
+      EMAIL_DRY_RUN: "true"
+      LLM_DRY_RUN: "true"
+      EXTERNAL_ACTIONS_PAUSED: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.11.32"
+
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: uv sync --frozen --dev
+
+      - name: Check for accidentally committed env secrets
+        run: |
+          if [ -f infra/.env ] || [ -f .env ]; then
+            echo "ERROR: .env secret file must not be committed to git." >&2
+            exit 1
+          fi
+
+      - name: Ruff lint and format check
+        working-directory: backend
+        run: |
+          uv run ruff check app tests alembic
+          uv run ruff format --check app tests
+
+      - name: Mypy strict type check
+        working-directory: backend
+        run: uv run mypy app
+
+      - name: Bandit static security scan
+        working-directory: backend
+        run: uv run bandit -r app -q
+
+      - name: Alembic migration upgrade, drift check, and round-trip
+        working-directory: backend
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+      - name: Verify idempotent synthetic demo seed
+        working-directory: backend
+        run: |
+          uv run python -m app.db.seed
+          uv run python -m app.db.seed
+
+      - name: Run unit and PostgreSQL integration tests
+        working-directory: backend
+        run: uv run pytest -v
+
+  docker-build:
+    name: Docker Image Build Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build API runtime and dev images
+        run: |
+          docker build -f backend/Dockerfile --target runtime -t leadpilot-api:ci-runtime .
+          docker build -f backend/Dockerfile --target dev -t leadpilot-api:ci-dev .

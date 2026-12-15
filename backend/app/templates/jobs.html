@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Job Monitor - LeadPilot AI{% endblock %}
+{% block content %}
+<h1>Job Monitor</h1>
+
+{% if notice %}
+<div class="alert alert-ok" role="status">{{ notice }}</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-error" role="alert">{{ error }}</div>
+{% endif %}
+
+<section class="card" aria-label="Job filters">
+  <form class="filters-bar" method="get" action="/jobs">
+    <div class="form-group">
+      <label for="job-status">Status</label>
+      <select id="job-status" name="status">
+        <option value="">All statuses</option>
+        {% for s in job_statuses %}
+        <option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="job-kind">Kind</label>
+      <select id="job-kind" name="kind">
+        <option value="">All kinds</option>
+        {% for k in job_kinds %}
+        <option value="{{ k }}" {% if selected_kind == k %}selected{% endif %}>{{ k }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <button class="btn btn-primary" type="submit">Apply filters</button>
+    </div>
+  </form>
+</section>
+
+<div class="card table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Inquiry</th>
+        <th scope="col">Kind</th>
+        <th scope="col">Status</th>
+        <th scope="col">Attempts</th>
+        <th scope="col">Error / Outcome</th>
+        <th scope="col">Provider Ref</th>
+        <th scope="col">Next Run (UTC)</th>
+        {% if reviewer.role == "admin" %}<th scope="col">Admin Reconcile</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      {% set j = row.job %}
+      <tr>
+        <td>
+          <a href="/review/{{ j.inquiry_id }}">{{ row.inquiry_source_event_id }}</a>
+          <div class="muted">{{ row.inquiry_status }}</div>
+        </td>
+        <td>{{ j.kind }}</td>
+        <td><span class="badge {% if j.status in ('dead', 'unknown') %}badge-danger{% elif j.status == 'succeeded' %}badge-ok{% endif %}">{{ j.status }}</span></td>
+        <td>{{ j.attempts }}/{{ j.max_attempts }}</td>
+        <td>{{ j.last_error_code or j.outcome or "—" }}</td>
+        <td><code>{{ j.provider_reference or "—" }}</code></td>
+        <td>{{ j.run_after.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+        {% if reviewer.role == "admin" %}
+        <td>
+          {% if j.status in ("unknown", "dead", "retry_wait", "queued") %}
+          <form class="inline-form" method="post" action="/jobs/{{ j.id }}/reconcile">
+            <input type="hidden" name="csrf_token" value="{{ reviewer.csrf_token }}">
+            <input type="hidden" name="reason" value="Operator console reconciliation">
+            {% if j.status == "unknown" %}
+              <button class="btn btn-secondary" type="submit" name="action" value="confirm_failed">Confirm Failed</button>
+            {% endif %}
+            <button class="btn btn-secondary" type="submit" name="action" value="retry_now">Retry</button>
+            <button class="btn btn-secondary" type="submit" name="action" value="reopen_review">Reopen</button>
+          </form>
+          {% else %}
+          <span class="muted">—</span>
+          {% endif %}
+        </td>
+        {% endif %}
+      </tr>
+      {% else %}
+      <tr><td colspan="8">No jobs found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

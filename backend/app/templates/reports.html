@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Overview & Reports - LeadPilot AI{% endblock %}
+{% block content %}
+<h1>Overview &amp; Reports</h1>
+
+{% if metrics.alerts %}
+<div class="alert alert-error" role="alert">
+  <strong>Operational Alerts:</strong>
+  {% for a in metrics.alerts %}<span class="badge badge-danger">{{ a }}</span> {% endfor %}
+</div>
+{% endif %}
+
+<section class="card" aria-label="Report filters">
+  <form class="filters-bar" method="get" action="/reports">
+    <div class="form-group">
+      <label for="rep-from">From (UTC date YYYY-MM-DD)</label>
+      <input id="rep-from" name="from_date" type="date" value="{{ from_date }}">
+    </div>
+    <div class="form-group">
+      <label for="rep-to">To (UTC date YYYY-MM-DD)</label>
+      <input id="rep-to" name="to_date" type="date" value="{{ to_date }}">
+    </div>
+    <div class="form-group">
+      <label for="rep-source">Source</label>
+      <input id="rep-source" name="source" type="text" value="{{ selected_source }}" placeholder="e.g. website">
+    </div>
+    <div class="form-group">
+      <label for="rep-tier">Tier</label>
+      <select id="rep-tier" name="tier">
+        <option value="">All tiers</option>
+        {% for t in ("hot", "warm", "cold") %}
+        <option value="{{ t }}" {% if selected_tier == t %}selected{% endif %}>{{ t | upper }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="button-row">
+      <button class="btn btn-primary" type="submit">Filter</button>
+      {% if reviewer.role == "admin" %}
+      <a class="btn btn-secondary" href="/v1/reports/export?{{ export_query }}">Export Safe CSV</a>
+      {% endif %}
+    </div>
+  </form>
+</section>
+
+<div class="grid-2">
+  <section class="card" aria-labelledby="funnel-heading">
+    <h2 id="funnel-heading">Distinct Lead Funnel</h2>
+    <ul>
+      <li>Total submissions (incl. replays &amp; invalid): <strong>{{ metrics.total_submissions }}</strong></li>
+      <li>Valid unique inquiries: <strong>{{ metrics.valid_unique_inquiries }}</strong></li>
+      <li>Unique contacts: <strong>{{ metrics.unique_contacts }}</strong></li>
+      <li>Exact replays: <strong>{{ metrics.exact_replays }}</strong> &middot; Invalid rejected: <strong>{{ metrics.invalid_rejected }}</strong></li>
+      <li>Quarantined: <strong>{{ metrics.quarantined }}</strong></li>
+      <li>Review backlog (pending + needs_review): <strong>{{ metrics.review_backlog }}</strong></li>
+      <li>Approved: <strong>{{ metrics.approved }}</strong> &middot; Rejected: <strong>{{ metrics.rejected }}</strong> &middot; Expired: <strong>{{ metrics.expired }}</strong></li>
+      <li>CRM synced: <strong>{{ metrics.crm_synced }}</strong> &middot; Completed: <strong>{{ metrics.completed }}</strong> &middot; Failed: <strong>{{ metrics.failed }}</strong></li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="outcomes-heading">
+    <h2 id="outcomes-heading">Tiers, Provider Outcomes &amp; Latency</h2>
+    <p>
+      <span class="badge badge-hot">HOT: {{ metrics.tiers.get("hot", 0) }}</span>
+      <span class="badge badge-warm">WARM: {{ metrics.tiers.get("warm", 0) }}</span>
+      <span class="badge badge-cold">COLD: {{ metrics.tiers.get("cold", 0) }}</span>
+      <span class="badge">UNSCORED: {{ metrics.tiers.get("unscored", 0) }}</span>
+    </p>
+    <ul>
+      <li>CRM outcomes &mdash; Live: <strong>{{ metrics.crm_outcomes.get("succeeded", 0) }}</strong>, Dry-run: <strong>{{ metrics.crm_outcomes.get("dry_run", 0) }}</strong>, Failed/Unknown: <strong>{{ metrics.crm_outcomes.get("failed_or_dead", 0) }}</strong></li>
+      <li>Email outcomes &mdash; Accepted: <strong>{{ metrics.email_outcomes.get("accepted", 0) }}</strong>, Dry-run: <strong>{{ metrics.email_outcomes.get("dry_run", 0) }}</strong>, Unknown: <strong>{{ metrics.email_outcomes.get("unknown", 0) }}</strong>, Suppressed: <strong>{{ metrics.email_outcomes.get("cancelled_suppressed", 0) }}</strong>, Failed: <strong>{{ metrics.email_outcomes.get("failed_or_dead", 0) }}</strong></li>
+      <li>Intake &rarr; review-ready p95 latency: <strong>{{ metrics.intake_to_review_ready_p95_seconds if metrics.intake_to_review_ready_p95_seconds is not none else "N/A" }}</strong> s</li>
+      <li>Elapsed review wait median: <strong>{{ metrics.elapsed_review_wait_median_seconds if metrics.elapsed_review_wait_median_seconds is not none else "N/A" }}</strong> s</li>
+      <li>Oldest due job age: <strong>{{ metrics.oldest_due_job_age_seconds if metrics.oldest_due_job_age_seconds is not none else "0" }}</strong> s &middot; Unknown jobs: <strong>{{ metrics.unknown_jobs_count }}</strong></li>
+    </ul>
+  </section>
+</div>
+{% endblock %}
