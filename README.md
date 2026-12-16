@@ -54,7 +54,7 @@ CI automation in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) continuo
 
 ---
 
-## Portfolio Demo Flow
+## Demo Flow
 
 1. **Sign In (`/login`):** Log in as demo admin (`admin@example.com`) or reviewer (`reviewer@example.com`).
 2. **Review Queue (`/review`):** Inspect the 7 seeded inquiries across `hot`, `warm`, `cold`, `needs_review` (prompt-injection fallback), `quarantined`, `rejected`, and `queued` states.
