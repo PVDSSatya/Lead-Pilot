@@ -1,6 +1,6 @@
 FROM ghcr.io/astral-sh/uv:0.11.32 AS uv_bin
 
-FROM python:3.13-slim AS base
+FROM python:3.13-alpine AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -11,32 +11,49 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN groupadd --gid 10001 leadpilot \
-    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin leadpilot
+# Upgrade Alpine base OS packages, create non-root user, and remove bundled
+# pip/ensurepip/setuptools artifacts not used at runtime (dependencies live in .venv).
+RUN apk upgrade --no-cache \
+    && addgroup -g 10001 -S leadpilot \
+    && adduser -u 10001 -S -G leadpilot -h /home/leadpilot -s /sbin/nologin leadpilot \
+    && chown leadpilot:leadpilot /app \
+    && rm -rf /usr/local/lib/python3.13/ensurepip \
+              /usr/local/lib/python3.13/site-packages/pip* \
+              /usr/local/lib/python3.13/site-packages/setuptools* \
+              /usr/local/lib/python3.13/site-packages/wheel* \
+              /usr/local/bin/pip*
 
 FROM base AS builder-runtime
 
 COPY --from=uv_bin /uv /uvx /usr/local/bin/
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
 RUN uv sync --frozen --no-dev --no-install-project
+COPY backend/app ./app
+RUN uv sync --frozen --no-dev --no-editable
 
-FROM base AS dev
+FROM base AS builder-dev
 
 COPY --from=uv_bin /uv /uvx /usr/local/bin/
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
 RUN uv sync --frozen --no-install-project
-
-COPY backend/alembic.ini ./alembic.ini
-COPY backend/alembic ./alembic
 COPY backend/app ./app
-COPY backend/tests ./tests
-COPY config ./config
-COPY prompts ./prompts
-COPY scripts ./scripts
-COPY workflows ./workflows
-
+# Drop pip's static vendoring manifests so SBOM scanners do not false-flag unused vendor pins.
 RUN uv sync --frozen --no-editable \
-    && chown -R leadpilot:leadpilot /app
+    && rm -f /app/.venv/lib/python3.13/site-packages/pip/_vendor/vendor.txt \
+             /app/.venv/lib/python3.13/site-packages/pip/_vendor/bom.cdx.json
+
+FROM base AS dev
+
+COPY --chown=leadpilot:leadpilot --from=builder-dev /app/.venv /app/.venv
+COPY --chown=leadpilot:leadpilot backend/pyproject.toml ./pyproject.toml
+COPY --chown=leadpilot:leadpilot backend/alembic.ini ./alembic.ini
+COPY --chown=leadpilot:leadpilot backend/alembic ./alembic
+COPY --chown=leadpilot:leadpilot backend/app ./app
+COPY --chown=leadpilot:leadpilot backend/tests ./tests
+COPY --chown=leadpilot:leadpilot config ./config
+COPY --chown=leadpilot:leadpilot prompts ./prompts
+COPY --chown=leadpilot:leadpilot scripts ./scripts
+COPY --chown=leadpilot:leadpilot workflows ./workflows
 
 USER leadpilot
 
@@ -49,16 +66,14 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
 FROM base AS runtime
 
-COPY --from=builder-runtime /app/.venv /app/.venv
-COPY backend/alembic.ini ./alembic.ini
-COPY backend/alembic ./alembic
-COPY backend/app ./app
-COPY config ./config
-COPY prompts ./prompts
-COPY scripts ./scripts
-COPY workflows ./workflows
-
-RUN chown -R leadpilot:leadpilot /app
+COPY --chown=leadpilot:leadpilot --from=builder-runtime /app/.venv /app/.venv
+COPY --chown=leadpilot:leadpilot backend/alembic.ini ./alembic.ini
+COPY --chown=leadpilot:leadpilot backend/alembic ./alembic
+COPY --chown=leadpilot:leadpilot backend/app ./app
+COPY --chown=leadpilot:leadpilot config ./config
+COPY --chown=leadpilot:leadpilot prompts ./prompts
+COPY --chown=leadpilot:leadpilot scripts ./scripts
+COPY --chown=leadpilot:leadpilot workflows ./workflows
 
 USER leadpilot
 

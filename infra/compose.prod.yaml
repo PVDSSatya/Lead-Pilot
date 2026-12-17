@@ -37,13 +37,15 @@ services:
     profiles: ["dev-only"]
 
   gateway:
-    image: nginx:1.28-alpine
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
     restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./nginx/leadpilot.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/leadpilot.conf:/etc/nginx/http.d/default.conf:ro
       - ./certs:/etc/nginx/certs:ro
     depends_on:
       api:
